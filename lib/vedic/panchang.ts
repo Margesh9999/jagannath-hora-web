@@ -29,6 +29,42 @@ function fmtTime(d: Date): string {
   return d.toTimeString().slice(0, 5)
 }
 
+// Sunrise/sunset via the NOAA solar algorithm (accurate to ~1 min).
+// Returns local "HH:MM" strings. dateStr YYYY-MM-DD is the LOCAL date.
+export function sunriseSunset(
+  dateStr: string, latitude: number, longitude: number, timezoneOffset: number
+): { sunrise: string; sunset: string } {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const N = Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 0)) / 86400000) // day of year
+  const lngHour = longitude / 15
+  const calc = (isRise: boolean) => {
+    const t = N + ((isRise ? 6 : 18) - lngHour) / 24
+    const M = 0.9856 * t - 3.289
+    const RAD = Math.PI / 180
+    let L = M + 1.916 * Math.sin(M * RAD) + 0.02 * Math.sin(2 * M * RAD) + 282.634
+    L = ((L % 360) + 360) % 360
+    let RA = Math.atan(0.91764 * Math.tan(L * RAD)) / RAD
+    RA = ((RA % 360) + 360) % 360
+    RA += Math.floor(L / 90) * 90 - Math.floor(RA / 90) * 90
+    RA /= 15
+    const sinDec = 0.39782 * Math.sin(L * RAD)
+    const cosDec = Math.cos(Math.asin(sinDec))
+    const cosH = (Math.cos(90.833 * RAD) - sinDec * Math.sin(latitude * RAD)) / (cosDec * Math.cos(latitude * RAD))
+    const clamped = Math.max(-1, Math.min(1, cosH))
+    const H = isRise ? 360 - (Math.acos(clamped) / RAD) : Math.acos(clamped) / RAD
+    const Hh = H / 15
+    const T = Hh + RA - 0.06571 * t - 6.622
+    let UT = T - lngHour
+    UT = ((UT % 24) + 24) % 24
+    const localH = UT + timezoneOffset
+    const norm = ((localH % 24) + 24) % 24
+    const hh = Math.floor(norm)
+    const mm = Math.floor((norm - hh) * 60)
+    return `${hh.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`
+  }
+  return { sunrise: calc(true), sunset: calc(false) }
+}
+
 export function computePanchang(birth: BirthData): PanchangData {
   const chart = computeChart(birth)
   const utc = birthToUTC(birth)
@@ -54,9 +90,8 @@ export function computePanchang(birth: BirthData): PanchangData {
   const localDate = new Date(utc.getTime() + birth.timezoneOffset * 3600 * 1000)
   const vaaraIdx = localDate.getUTCDay()
 
-  // Sunrise / sunset (approximate; refined calculation can be added later)
-  const sunrise = '06:12'
-  const sunset = '18:42'
+  // Sunrise / sunset (NOAA solar algorithm, local time)
+  const { sunrise, sunset } = sunriseSunset(birth.date, birth.latitude, birth.longitude, birth.timezoneOffset)
 
   return {
     date: birth.date,
@@ -71,4 +106,37 @@ export function computePanchang(birth: BirthData): PanchangData {
     sunRashi: chart.byKey.Sun.signName,
     moonRashi: chart.byKey.Moon.signName,
   }
+}
+
+export interface DayPanchang {
+  date: string // YYYY-MM-DD
+  tithi: string
+  tithiIndex: number
+  nakshatra: string
+  vaara: string
+  paksha: 'Shukla' | 'Krishna'
+}
+
+// Panchang for every day of a month (computed at local noon)
+export function computeMonthPanchang(
+  year: number, month: number, // month 1..12
+  latitude: number, longitude: number, timezoneOffset: number, place?: string
+): DayPanchang[] {
+  const out: DayPanchang[] = []
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const p = (n: number) => n.toString().padStart(2, '0')
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = `${year}-${p(month)}-${p(d)}`
+    const birth: BirthData = { date, time: '12:00', latitude, longitude, timezoneOffset, place }
+    const pg = computePanchang(birth)
+    out.push({
+      date,
+      tithi: pg.tithi.name,
+      tithiIndex: pg.tithi.index,
+      nakshatra: pg.nakshatra.name,
+      vaara: pg.vaara.name,
+      paksha: pg.tithi.paksha,
+    })
+  }
+  return out
 }

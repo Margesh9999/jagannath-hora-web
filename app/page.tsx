@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useApp, useLang } from '@/lib/providers'
 import BirthChartForm from '@/components/BirthChartForm'
 import ChartRenderer from '@/components/ChartRenderer'
@@ -16,8 +17,9 @@ const FEATURES = [
 ]
 
 export default function Home() {
-  const { kundali, loading } = useApp()
+  const { kundali, loading, saved, saveCurrent, loadSaved, deleteSaved, clear } = useApp()
   const { t } = useLang()
+  const [saveName, setSaveName] = useState('')
 
   return (
     <div className="space-y-8">
@@ -50,6 +52,17 @@ export default function Home() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-1 space-y-6">
             <BirthChartForm />
+            <div className="vedic-card p-4">
+              <h3 className="font-bold text-vedic-dark mb-2">💾 Save This Chart</h3>
+              <div className="flex gap-2">
+                <input className="form-input" placeholder="Name (e.g. Aarav)"
+                  value={saveName} onChange={(e) => setSaveName(e.target.value)} />
+                <button
+                  onClick={() => { saveCurrent(saveName.trim()); setSaveName('') }}
+                  className="vedic-btn vedic-btn-primary whitespace-nowrap">Save</button>
+              </div>
+              <button onClick={clear} className="text-xs text-vedic-gray hover:underline mt-2">Clear current chart</button>
+            </div>
             <PanchangWidget kundali={kundali} />
           </div>
           <div className="lg:col-span-2 space-y-6">
@@ -61,6 +74,22 @@ export default function Home() {
               </p>
             </div>
             <QuickActions />
+            {saved.length > 0 && (
+              <div className="vedic-card p-4">
+                <h3 className="font-bold text-vedic-dark mb-2">🗂️ Saved Charts</h3>
+                <ul className="divide-y divide-saffron-50">
+                  {saved.map((s) => (
+                    <li key={s.id} className="py-2 flex items-center justify-between gap-2">
+                      <button onClick={() => loadSaved(s.id)} className="text-left hover:underline">
+                        <span className="font-medium text-vedic-dark">{s.name}</span>
+                        <span className="text-xs text-vedic-gray ml-2">{s.birth.date} · {s.birth.place}</span>
+                      </button>
+                      <button onClick={() => deleteSaved(s.id)} className="text-xs text-red-500 hover:underline" aria-label={`Delete ${s.name}`}>✕</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       )}

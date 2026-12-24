@@ -96,8 +96,27 @@ export default function BirthChartForm({ compact = false }: { compact?: boolean 
       )}
 
       <div>
-        <label className="form-label">Gender</label>
+        <label className="form-label">Ayanamsa</label>
         <div className="flex gap-2">
+          <select
+            className="form-input"
+            value={form.ayanamsaMode ?? 'lahiri'}
+            onChange={(e) => setForm({ ...form, ayanamsaMode: e.target.value as BirthData['ayanamsaMode'] })}
+          >
+            <option value="lahiri">Lahiri (Chitrapaksha)</option>
+            <option value="kp">Krishnamurti (KP)</option>
+            <option value="custom">Custom…</option>
+          </select>
+          {(form.ayanamsaMode === 'custom') && (
+            <input type="number" step="0.01" className="form-input w-28" placeholder="23.85°"
+              value={form.ayanamsaValue ?? ''}
+              onChange={(e) => setForm({ ...form, ayanamsaValue: parseFloat(e.target.value) })} />
+          )}
+        </div>
+      </div>
+
+      <div>
+        <label className="form-label">Gender</label>        <div className="flex gap-2">
           {(['male', 'female', 'other'] as const).map((g) => (
             <button type="button" key={g}
               onClick={() => setForm({ ...form, gender: g })}

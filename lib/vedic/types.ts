@@ -8,6 +8,10 @@ export interface BirthData {
   timezoneOffset: number // hours east of UTC (e.g. +5.5)
   place?: string
   gender?: 'male' | 'female' | 'other'
+  // Ayanamsa: 'lahiri' (default Chitrapaksha), 'kp' (Krishnamurti = Lahiri − 6′),
+  // or 'custom' with an explicit absolute value in degrees.
+  ayanamsaMode?: 'lahiri' | 'kp' | 'custom'
+  ayanamsaValue?: number
 }
 
 export interface PlanetPosition {
@@ -66,10 +70,13 @@ export interface DashaPeriod {
   endDate: string // ISO
   level: 'maha' | 'antar' | 'pratyantar'
   durationYears: number
+  // for sign-based dashas (e.g. Jaimini Chara): the dasha sign
+  sign?: number
+  signName?: string
 }
 
 export interface DashaResult {
-  system: 'Vimshottari' | 'Ashtottari' | 'Yogini'
+  system: 'Vimshottari' | 'Ashtottari' | 'Yogini' | 'Chara'
   mahadashas: DashaPeriod[]
   current: {
     maha: DashaPeriod

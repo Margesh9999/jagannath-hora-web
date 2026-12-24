@@ -1,5 +1,5 @@
 import type { BirthData, ChartData, DashaPeriod, DashaResult, ComputedChart } from './types'
-import { VIMSHOTTARI, ASHTOTTARI, VIMSHOTTARI_TOTAL, ASHTOTTARI_TOTAL, PLANET_ORDER, NAKSHATRAS, type PlanetKey } from './constants'
+import { VIMSHOTTARI, ASHTOTTARI, VIMSHOTTARI_TOTAL, ASHTOTTARI_TOTAL, PLANET_ORDER, NAKSHATRAS, SIGNS, type PlanetKey } from './constants'
 import { birthToUTC, normalize360 } from './astronomy'
 
 const DAYS_PER_YEAR = 365.25
@@ -19,16 +19,84 @@ interface DashaSystemDef {
   // for Yogini the cycle length is 8 (different mapping handled separately)
 }
 
+// ---- Jaimini Chara Dasha (simplified, clearly labeled in UI) ----
+// Order runs zodiacally from the Lagna sign. Durations: movable signs count
+// forward to their lord; fixed signs count backward (lord → sign); dual signs
+// count forward (simplified). Lord in own sign gives 12 years.
+// Scorpio/Aquarius use Mars/Saturn (Ketu/Rahu co-lordship not applied).
+function buildChara(birth: BirthData, chart: ComputedChart): DashaResult {
+  const birthUTC = birthToUTC(birth)
+  const lagna = chart.ascendant.sign
+  const order = Array.from({ length: 12 }, (_, i) => (lagna + i) % 12)
+
+  const durFor = (s: number): { lord: PlanetKey; years: number } => {
+    const lord = SIGNS[s].ruler
+    const lordSign = chart.byKey[lord].sign
+    if (lordSign === s) return { lord, years: 12 }
+    const nature = s % 3 // 0 movable, 1 fixed, 2 dual
+    const years =
+      nature === 1
+        ? ((s - lordSign + 12) % 12) + 1 // fixed: count from lord to sign
+        : ((lordSign - s + 12) % 12) + 1 // movable & dual: count from sign to lord
+    return { lord, years }
+  }
+
+  const mahadashas: DashaPeriod[] = []
+  let cursor = new Date(birthUTC)
+  for (const s of order) {
+    const { lord, years } = durFor(s)
+    const end = addYears(cursor, years)
+    mahadashas.push({
+      planet: lord, sign: s, signName: SIGNS[s].name,
+      startDate: fmt(cursor), endDate: fmt(end), level: 'maha', durationYears: years,
+    })
+    cursor = new Date(end)
+  }
+
+  const now = new Date()
+  const currentMaha = mahadashas.find((m) => now >= new Date(m.startDate) && now < new Date(m.endDate)) ?? mahadashas[0]
+
+  // Antars: 12 signs from the maha sign, equal division
+  const sub = (fromSign: number, start: Date, totalYears: number, level: 'antar' | 'pratyantar'): DashaPeriod[] => {
+    const out: DashaPeriod[] = []
+    let c = new Date(start)
+    for (let i = 0; i < 12; i++) {
+      const s = (fromSign + i) % 12
+      const dur = totalYears / 12
+      const end = addYears(c, dur)
+      out.push({
+        planet: SIGNS[s].ruler, sign: s, signName: SIGNS[s].name,
+        startDate: fmt(c), endDate: fmt(end), level, durationYears: dur,
+      })
+      c = new Date(end)
+    }
+    return out
+  }
+
+  const antars = sub(currentMaha.sign!, new Date(currentMaha.startDate), currentMaha.durationYears, 'antar')
+  const currentAntar = antars.find((a) => now >= new Date(a.startDate) && now < new Date(a.endDate)) ?? antars[0]
+  let currentPratyantar: DashaPeriod | null = null
+  if (currentAntar?.sign !== undefined) {
+    const prats = sub(currentAntar.sign, new Date(currentAntar.startDate), currentAntar.durationYears, 'pratyantar')
+    currentPratyantar = prats.find((p) => now >= new Date(p.startDate) && now < new Date(p.endDate)) ?? prats[0]
+  }
+
+  return { system: 'Chara', mahadashas, current: { maha: currentMaha, antar: currentAntar ?? null, pratyantar: currentPratyantar } }
+}
+
 function rotateTo(sequence: { planet: PlanetKey; years: number }[], startPlanet: PlanetKey) {
   const idx = sequence.findIndex((s) => s.planet === startPlanet)
   return [...sequence.slice(idx), ...sequence.slice(0, idx)]
 }
 
+export type DashaSystem = 'Vimshottari' | 'Ashtottari' | 'Yogini' | 'Chara'
+
 export function buildDasha(
   birth: BirthData,
   chart: ComputedChart,
-  system: 'Vimshottari' | 'Ashtottari' | 'Yogini' = 'Vimshottari'
+  system: DashaSystem = 'Vimshottari'
 ): DashaResult {
+  if (system === 'Chara') return buildChara(birth, chart)
   const birthUTC = birthToUTC(birth)
   const moonLong = chart.byKey.Moon.longitude
   const total = 360 / 27

@@ -32,6 +32,14 @@ export function lahiriAyanamsa(jd: number): number {
   return 23.85 + daysSinceJ2000 * degPerDay
 }
 
+// Resolve the ayanamsa (degrees) for a Julian Day honoring the birth's preference.
+export function resolveAyanamsa(jd: number, birth: BirthData): number {
+  const lahiri = lahiriAyanamsa(jd)
+  if (birth.ayanamsaMode === 'kp') return lahiri - 6 / 60 // Krishnamurti = Lahiri − 6 arc-min
+  if (birth.ayanamsaMode === 'custom' && typeof birth.ayanamsaValue === 'number') return birth.ayanamsaValue
+  return lahiri
+}
+
 function signInfo(siderealLong: number) {
   const sign = Math.floor(siderealLong / 30) % 12
   const degreeInSign = siderealLong - sign * 30
@@ -75,7 +83,7 @@ function rawTropical(birth: BirthData): {
   const utc = birthToUTC(birth)
   const t = Astronomy.MakeTime(utc)
   const jd = julianDay(utc)
-  const ayanamsa = lahiriAyanamsa(jd)
+  const ayanamsa = resolveAyanamsa(jd, birth)
 
   const bodyFor: Record<string, any> = {
     Sun: Astronomy.Body.Sun,

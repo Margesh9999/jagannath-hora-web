@@ -11,6 +11,8 @@ const NAV = [
   { href: '/panchang', key: 'panchang' },
   { href: '/matching', key: 'matching' },
   { href: '/transit', key: 'transit' },
+  { href: '/muhurta', key: 'muhurta' },
+  { href: '/varshaphala', key: 'varshaphala' },
   { href: '/learn', key: 'learn' },
 ]
 
